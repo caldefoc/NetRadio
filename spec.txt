@@ -1,0 +1,62 @@
+Internet Radio Player
+=====================
+
+An Android app which functions as an internet radio station browser and player.
+
+Use API from http://api.radio-browser.info/
+
+Main App
+--------
+Search for stations by tag/genre, name or location.
+User can create multiple lists and add stations to each list (and delete).
+Play selected station (open player screen).
+Be able to maximise (full screen) or minimise (minimal controls at botton of screen) player.
+Add station to a list or to favourites.
+Add station by link (url).
+Include option for user bookmarks.
+Show recently played stations.
+Button/Icon menu on bottom (Now Playing, Stations, Search, Settings)
+
+Player
+------
+Station ID/Name
+Artist/Track info (if available)
+Player Controls
+Show Album Art (if available). If not, display station logo.
+Add/Remove from Favourites
+Play in background
+
+
+Additional
+----------
+Import/export data (user stations, favourites).
+
+If user is inactive, show the station info + a visualisation.
+
+Listening History
+Song History (if available)
+Theme support (choice of theme)
+List of popular stations (by location ("stations near me", country or genre)
+
+Technical
+---------
+App should consume minimal resources
+Include strict error checking and fallbacks in case of error (lost connection, station off air, etc)
+Utilise local caching to minimise API demand.
+Work with majority of Android devices.
+
+
+Views
+-----
+Main screen
+Player Screen
+View Lists Screen
+List Detail Screen
+Station Detail Screen 
+Settings screen
+About screen
+Search screen
+Bookmarks
+Favourites
+Popular Stations
+Listening History

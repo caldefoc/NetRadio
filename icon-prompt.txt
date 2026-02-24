@@ -1,0 +1,32 @@
+Create a modern, tech-focused logo for an Android internet radio app called “Net Radio”.
+
+Design goals:
+– Clean, minimal, geometric
+– Flat design with solid filled shapes (no outlines)
+– No gradients or heavy shadows
+– Strong silhouette that remains recognisable at small sizes (24dp)
+– Suitable for Android launcher icon and splash screen
+
+Concept direction:
+Combine a circular broadcast symbol with subtle digital signal waves.
+Integrate a minimal play-button shape into the signal or negative space.
+The symbol should feel modern and network-oriented rather than retro radio.
+
+Colour palette:
+– Primary: dark blue (#0B3D91 or similar deep tech blue)
+– Secondary accents: cyan, electric blue, or subtle purple highlights
+– Maintain high contrast
+– Provide both dark-background and transparent-background versions
+
+Generate three coordinated variants:
+
+Full logo: symbol + “Net Radio” wordmark (modern sans-serif style)
+
+Icon-only version centered in a square canvas (Android launcher safe zone)
+
+Simplified mono-colour version optimized for toolbar/menu use
+
+Ensure all versions share consistent geometry, spacing, and visual weight.
+Use a 24x24 grid system for icon proportions.
+
+Introduce subtle angular or digital signal geometry to imply internet streaming rather than traditional FM radio.

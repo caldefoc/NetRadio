@@ -1,0 +1,9 @@
+<resources>
+    <string name="app_name">NetRadio</string>
+    <string name="nav_now_playing">Now Playing</string>
+    <string name="nav_stations">Stations</string>
+    <string name="nav_search">Search</string>
+    <string name="nav_settings">Settings</string>
+    <string name="nav_favourites">Favourites</string>
+    <string name="nav_recents">Recents</string>
+</resources>
