@@ -1,11 +1,10 @@
 # Android 13+ Notification Permission Handling
 
 <cite>
-**Referenced Files in This Document **
+**Referenced Files in This Document**
 - [NetRadioApp.kt](file://app/src/main/java/com/netradio/app/ui/NetRadioApp.kt)
 - [PlayerManager.kt](file://app/src/main/java/com/netradio/app/player/PlayerManager.kt)
 - [PlaybackService.kt](file://app/src/main/java/com/netradio/app/playback/PlaybackService.kt)
-- [MainActivity.kt](file://app/src/main/java/com/netradio/app/MainActivity.kt)
 - [AndroidManifest.xml](file://app/src/main/AndroidManifest.xml)
 - [strings.xml](file://app/src/main/res/values/strings.xml)
 - [NetRadioUiTest.kt](file://app/src/androidTest/java/com/netradio/app/NetRadioUiTest.kt)
@@ -26,9 +25,11 @@
 
 This document describes how the NetRadio app handles the `POST_NOTIFICATIONS` runtime permission required on Android 13 (API level 33) and above. When users press a station to play, the app starts `PlaybackService` as a foreground service so that media controls appear in the system notification shade even when the user is not inside the app. Starting a foreground service without holding the `POST_NOTIFICATIONS` permission causes `startForegroundService(...)` to throw an exception at runtime.
 
-The permission prompt is currently launched from `NetRadioApp` during its first composition via `rememberLauncherForActivityResult`, using the standard `ActivityResultContracts.RequestPermission()` contract for `Manifest.permission.POST_NOTIFICATIONS`. On API levels below 33, the prompt is skipped entirely because Android does not enforce this permission, allowing playback and foreground notification behavior to remain functional. The service itself declares `foregroundServiceType="mediaPlayback"` in the manifest, which is the correct foreground service type for audio apps on Android 14+.
+A second prerequisite applies on Android 14 (API level 34): starting a foreground service that performs `mediaPlayback` requires both the manifest `uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"` declaration **and** the `foregroundServiceType="mediaPlayback"` attribute on the `<service>` element. Both are declared in `AndroidManifest.xml`, making this the mandatory precondition for background playback notifications on API 34+.
 
-Because the permission request currently fires on every first composition with no success check or result callback handling, a user who has already granted it will still see the prompt, and a user who permanently declines it may experience a blocked foreground service on their next playback attempt. The following sections explain the full flow — from app launch through permission check and prompt, to blocking and degrading gracefully — including diagrams and practical examples derived from the real code paths in `PlayerManager.startService`.
+The permission prompt is launched from `NetRadioApp` during its first composition via `rememberLauncherForActivityResult`, using the standard `ActivityResultContracts.RequestPermission()` contract for `Manifest.permission.POST_NOTIFICATIONS`. On API levels below 33, the prompt is skipped entirely because Android does not enforce this permission, allowing playback and foreground notification behavior to remain functional. The service itself declares `foregroundServiceType="mediaPlayback"` in the manifest, which satisfies the stricter foreground service type requirement introduced in Android 14.
+
+Because the permission request currently fires on every first composition with no success check or result callback handling, a user who has already granted it may still see the prompt, and a user who permanently declines it may experience a blocked foreground service on their next playback attempt. The following sections explain the full flow — from app launch through permission check and prompt, to blocking and degrading gracefully — including diagrams and practical examples derived from the real code paths in `PlayerManager.startService`.
 
 ## Project Structure
 
@@ -40,7 +41,7 @@ The runtime permission logic spans four small source files plus the manifest and
 | `NetRadioApp.kt` | Top-level Composable; launches the `POST_NOTIFICATIONS` permission prompt on API 33+ |
 | `PlayerManager.kt` | Manages ExoPlayer lifecycle and calls `startForegroundService(Intent(…))` |
 | `PlaybackService.kt` | Runs the media playback in a foreground service with a `PlayerNotificationManager` |
-| `AndroidManifest.xml` | Declares `POST_NOTIFICATIONS`, `FOREGROUND_SERVICE`, and `foregroundServiceType="mediaPlayback"` |
+| `AndroidManifest.xml` | Declares `INTERNET`, `ACCESS_COARSE_LOCATION`/`ACCESS_FINE_LOCATION`, `POST_NOTIFICATIONS`, `FOREGROUND_SERVICE`, and `FOREGROUND_SERVICE_MEDIA_PLAYBACK`; registers `PlaybackService` with `foregroundServiceType="mediaPlayback"` |
 | `strings.xml` | Application display strings (`app_name`, navigation labels) |
 
 ```mermaid
@@ -51,21 +52,22 @@ graph TB
     D --> E["System Notification Shade<br/>Media controls"]
     C --> F["SettingsStore<br/>Recent stations"]
     C --> G["PlayerNotificationManager<br/>Media description adapter"]
+    H["AndroidManifest.xml<br/>FOREGROUND_SERVICE<br/>FOREGROUND_SERVICE_MEDIA_PLAYBACK<br/>foregroundServiceType=mediaPlayback"] --> D
 ```
 
-**Diagram sources **
+**Diagram sources**
 - [MainActivity.kt:1-20](file://app/src/main/java/com/netradio/app/MainActivity.kt#L1-L20)
-- [NetRadioApp.kt:100-140](file://app/src/main/java/com/netradio/app/ui/NetRadioApp.kt#L100-L140)
-- [PlayerManager.kt:150-170](file://app/src/main/java/com/netradio/app/player/PlayerManager.kt#L150-L170)
+- [NetRadioApp.kt:118-140](file://app/src/main/java/com/netradio/app/ui/NetRadioApp.kt#L118-L140)
+- [PlayerManager.kt:150-172](file://app/src/main/java/com/netradio/app/player/PlayerManager.kt#L150-L172)
 - [PlaybackService.kt:55-97](file://app/src/main/java/com/netradio/app/playback/PlaybackService.kt#L55-L97)
-- [AndroidManifest.xml:1-29](file://app/src/main/AndroidManifest.xml#L1-L29)
+- [AndroidManifest.xml:1-30](file://app/src/main/AndroidManifest.xml#L1-L30)
 
 **Section sources**
 - [MainActivity.kt:1-20](file://app/src/main/java/com/netradio/app/MainActivity.kt#L1-L20)
-- [NetRadioApp.kt:1-140](file://app/src/main/java/com/netradio/app/ui/NetRadioApp.kt#L1-L140)
+- [NetRadioApp.kt:1-444](file://app/src/main/java/com/netradio/app/ui/NetRadioApp.kt#L1-L444)
 - [PlayerManager.kt:1-182](file://app/src/main/java/com/netradio/app/player/PlayerManager.kt#L1-L182)
 - [PlaybackService.kt:1-97](file://app/src/main/java/com/netradio/app/playback/PlaybackService.kt#L1-L97)
-- [AndroidManifest.xml:1-29](file://app/src/main/AndroidManifest.xml#L1-L29)
+- [AndroidManifest.xml:1-30](file://app/src/main/AndroidManifest.xml#L1-L30)
 - [strings.xml:1-10](file://app/src/main/res/values/strings.xml#L1-L10)
 
 ## Core Components
@@ -80,7 +82,7 @@ graph TB
 
 Note two important characteristics of the current implementation:
 
-1. The launcher lambda passed to `requestLauncher.launch(...)` is empty — i.e., the result is ignored. There is no follow-up action such as restarting playback or surfacing guidance to the user.
+1. The launcher lambda passed to `launcher.launch(...)` is empty — i.e., the result is ignored. There is no follow-up action such as restarting playback or surfacing guidance to the user.
 2. Because `rememberLauncherForActivityResult` is scoped to the composable, and there is no state that would re-compose the effect conditionally, the prompt may be shown again when the composition tree is recomposed before the user answers.
 
 A consequence of ignoring the result is that there is no native branching path in `NetRadioApp` today that blocks playback after a permanent denial. Blocking currently happens implicitly at the OS layer, because `startForegroundService` throws when the permission is missing.
@@ -99,7 +101,7 @@ A consequence of ignoring the result is that there is no native branching path i
 
 On Android 13+ without `POST_NOTIFICATIONS`, the call inside `startService` raises a `SecurityException`. The current `catch (_: Exception)` clause hides it entirely, which means playback appears to "not start" rather than fail loudly. This silent swallowing is the primary place where graceful degradation can be inserted if desired (for example, logging, setting an error state, or showing a one-shot message).
 
-Note also that `startForegroundService` is used instead of `startService`. This is the correct API on Android 14+ but requires the `POST_NOTIFICATIONS` permission to create the initial foreground notification reliably.
+Note also that `startForegroundService` is used instead of `startService`. This is the correct API on Android 14+ but requires both the `POST_NOTIFICATIONS` runtime permission and the `FOREGROUND_SERVICE_MEDIA_PLAYBACK` manifest permission to create the initial foreground notification reliably.
 
 **Section sources**
 - [PlayerManager.kt:60-135](file://app/src/main/java/com/netradio/app/player/PlayerManager.kt#L60-L135)
@@ -114,25 +116,25 @@ Note also that `startForegroundService` is used instead of `startService`. This 
 - `onStartCommand` handles sticky restarts when the process was killed: if `intent` is null and the player queue is empty, it tears itself down immediately and returns `START_NOT_STICKY`. Otherwise it recreates the foreground notification and returns `START_STICKY`.
 - `buildNotification` constructs a minimal `NotificationCompat.Builder` with the app icon and title, set to `setOngoing(true)`.
 
-The service's manifest entry uses `foregroundServiceType="mediaPlayback"`, which tells the OS that this is a legitimate media playback service and satisfies the stricter foreground service requirements introduced in Android 14.
+The service's manifest entry uses `android:foregroundServiceType="mediaPlayback"`, which tells the OS that this is a legitimate media playback service and satisfies the stricter foreground service requirements introduced in Android 14. Combined with the `FOREGROUND_SERVICE_MEDIA_PLAYBACK` permission declaration in the manifest, these two settings form the Android 14+ prerequisite for background playback notifications.
 
 **Section sources**
 - [PlaybackService.kt:1-97](file://app/src/main/java/com/netradio/app/playback/PlaybackService.kt#L1-L97)
-- [AndroidManifest.xml:20-28](file://app/src/main/AndroidManifest.xml#L20-L28)
+- [AndroidManifest.xml:20-30](file://app/src/main/AndroidManifest.xml#L20-L30)
 
 ### MainActivity and Manifest
 
 `MainActivity` is a thin `ComponentActivity` that only sets the Compose content to `NetRadioApp` inside `setContent`. All navigation and permission prompting live in `NetRadioApp`.
 
-`AndroidManifest.xml` declares three permissions relevant to this feature: `INTERNET`, `ACCESS_COARSE_LOCATION`/`ACCESS_FINE_LOCATION` (unused by playback), `POST_NOTIFICATIONS`, and `FOREGROUND_SERVICE`. It also registers `PlaybackService` with `android:exported="false"` and `android:foregroundServiceType="mediaPlayback"`.
+`AndroidManifest.xml` declares the permissions relevant to this feature: `INTERNET`, `ACCESS_COARSE_LOCATION`/`ACCESS_FINE_LOCATION` (unused by playback), `POST_NOTIFICATIONS`, `FOREGROUND_SERVICE`, and `FOREGROUND_SERVICE_MEDIA_PLAYBACK`. It also registers `PlaybackService` with `android:exported="false"` and `android:foregroundServiceType="mediaPlayback"`.
 
 **Section sources**
 - [MainActivity.kt:1-20](file://app/src/main/java/com/netradio/app/MainActivity.kt#L1-L20)
-- [AndroidManifest.xml:1-29](file://app/src/main/AndroidManifest.xml#L1-L29)
+- [AndroidManifest.xml:1-30](file://app/src/main/AndroidManifest.xml#L1-L30)
 
 ## Architecture Overview
 
-The end-to-end flow for starting playback involves the Compose UI, `PlayerManager`, and `PlaybackService`, with the OS enforcing the `POST_NOTIFICATIONS` permission on API 33+.
+The end-to-end flow for starting playback involves the Compose UI, `PlayerManager`, and `PlaybackService`, with the OS enforcing the `POST_NOTIFICATIONS` runtime permission on API 33+ and the `FOREGROUND_SERVICE_MEDIA_PLAYBACK` manifest permission enforced on API 34+.
 
 ```mermaid
 sequenceDiagram
@@ -161,7 +163,7 @@ sequenceDiagram
     end
 ```
 
-**Diagram sources **
+**Diagram sources**
 - [NetRadioApp.kt:118-140](file://app/src/main/java/com/netradio/app/ui/NetRadioApp.kt#L118-L140)
 - [PlayerManager.kt:60-135](file://app/src/main/java/com/netradio/app/player/PlayerManager.kt#L60-L135)
 - [PlayerManager.kt:150-172](file://app/src/main/java/com/netradio/app/player/PlayerManager.kt#L150-L172)
@@ -200,7 +202,7 @@ flowchart TD
     Idle --> StopFg["stopForeground + stopSelf"]
 ```
 
-**Diagram sources **
+**Diagram sources**
 - [NetRadioApp.kt:118-140](file://app/src/main/java/com/netradio/app/ui/NetRadioApp.kt#L118-L140)
 - [PlayerManager.kt:60-135](file://app/src/main/java/com/netradio/app/player/PlayerManager.kt#L60-L135)
 - [PlayerManager.kt:150-172](file://app/src/main/java/com/netradio/app/player/PlayerManager.kt#L150-L172)
@@ -210,7 +212,9 @@ flowchart TD
 
 Starting a foreground service requires a visible notification. On Android 13+, delivering that notification at runtime requires `POST_NOTIFICATIONS`. If the app calls `startForegroundService(Intent(...))` without the permission, the call fails and the background work cannot transition into a visible foreground state. `PlaybackService.onCreate()` is never reached, so `NotificationChannel` creation and `startForeground(1001, ...)` never occur.
 
-In this project, the blocking is implemented implicitly:
+A further blocking gate exists on Android 14+: even if `POST_NOTIFICATIONS` is granted, the manifest must declare `android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK` and the `<service>` element must carry `android:foregroundServiceType="mediaPlayback"`. These declarations are present in `AndroidManifest.xml`, but removing either would cause Android 14+ to reject the `startForegroundService` call regardless of the notification permission.
+
+In this project, the runtime permission blocking is implemented implicitly:
 
 - `PlayerManager.startService` attempts `startForegroundService(...)` and catches any `Exception` without inspecting it. The caller receives no explicit failure signal, though `_error` is not mutated in that path either.
 - Therefore, on a device that denies the permission, the UI may show the station label updating while no notification and no audible playback appear — a classic "silent degradation" scenario worth surfacing to the user.
@@ -220,6 +224,7 @@ The design trade-off here is deliberate: the try/catch prevents the app from cra
 **Section sources**
 - [PlayerManager.kt:150-172](file://app/src/main/java/com/netradio/app/player/PlayerManager.kt#L150-L172)
 - [PlaybackService.kt:55-97](file://app/src/main/java/com/netradio/app/playback/PlaybackService.kt#L55-L97)
+- [AndroidManifest.xml:5-7](file://app/src/main/AndroidManifest.xml#L5-L7)
 
 ### Permanent Denial Handling
 
@@ -261,7 +266,7 @@ flowchart TD
     Svc --> Playing["Foreground playback with media controls"]
 ```
 
-**Diagram sources **
+**Diagram sources**
 - [PlayerManager.kt:60-135](file://app/src/main/java/com/netradio/app/player/PlayerManager.kt#L60-L135)
 - [PlayerManager.kt:150-172](file://app/src/main/java/com/netradio/app/player/PlayerManager.kt#L150-L172)
 
@@ -293,10 +298,11 @@ After the user grants the permission in the prompt, re-invoking the same play ac
 | First launch, grant allowed | ≥ 33 | Granted | `startForegroundService` succeeds; notification shows |
 | First launch, deny allowed | ≥ 33 | Denied | `startForegroundService` throws; foreground service not started |
 | Permanently denied | ≥ 33 | Deny checked | Same as above; only change is `shouldShowRequestPermissionRationale` becomes true |
+| Android 14+ with both declarations present | ≥ 34 | `FOREGROUND_SERVICE_MEDIA_PLAYBACK` | Foreground service type accepted; depends on `POST_NOTIFICATIONS` |
 | Test harness | ≥ 33 | Explicitly granted | Tests call `pm grant $pkg android.permission.POST_NOTIFICATIONS` before running |
 
 **Section sources**
-- [AndroidManifest.xml:3-6](file://app/src/main/AndroidManifest.xml#L3-L6)
+- [AndroidManifest.xml:3-7](file://app/src/main/AndroidManifest.xml#L3-L7)
 - [NetRadioUiTest.kt:20-36](file://app/src/androidTest/java/com/netradio/app/NetRadioUiTest.kt#L20-L36)
 
 ## Dependency Analysis
@@ -305,19 +311,19 @@ The notification permission boundary separates three layers:
 
 1. **Presentation layer** — `NetRadioApp` decides whether to prompt, based on `Build.VERSION.SDK_INT`.
 2. **Controller layer** — `PlayerManager` decides what to play and when to bring up the foreground service.
-3. **Runtime layer** — `PlaybackService` depends on the OS granting both `FOREGROUND_SERVICE` (manifest declaration) and `POST_NOTIFICATIONS` (runtime check).
+3. **Runtime layer** — `PlaybackService` depends on the OS granting both `FOREGROUND_SERVICE` (manifest declaration) and `POST_NOTIFICATIONS` (runtime check), and on API 34+ additionally requiring `FOREGROUND_SERVICE_MEDIA_PLAYBACK` (manifest declaration) alongside `foregroundServiceType="mediaPlayback"`.
 
 ```mermaid
 graph LR
-    Manifest["AndroidManifest.xml<br/>uses-permission POST_NOTIFICATIONS<br/>foregroundServiceType mediaPlayback"] --> PS["PlaybackService"]
+    Manifest["AndroidManifest.xml<br/>uses-permission POST_NOTIFICATIONS<br/>uses-permission FOREGROUND_SERVICE<br/>uses-permission FOREGROUND_SERVICE_MEDIA_PLAYBACK<br/>foregroundServiceType mediaPlayback"] --> PS["PlaybackService"]
     PM["PlayerManager<br/>play / playQueue / togglePlayPause"] --> PS
     NRB["NetRadioApp<br/>Version SDK_INT >= TIRAMISU<br/>ActivityResultLauncher"] --> PM
     MA["MainActivity<br/>setContent(NetRadioApp)"] --> NRB
     PS --> Sys["System Notification Service<br/>NotificationChannel + startForeground"]
 ```
 
-**Diagram sources **
-- [AndroidManifest.xml:1-29](file://app/src/main/AndroidManifest.xml#L1-L29)
+**Diagram sources**
+- [AndroidManifest.xml:1-30](file://app/src/main/AndroidManifest.xml#L1-L30)
 - [NetRadioApp.kt:118-140](file://app/src/main/java/com/netradio/app/ui/NetRadioApp.kt#L118-L140)
 - [PlayerManager.kt:150-172](file://app/src/main/java/com/netradio/app/player/PlayerManager.kt#L150-L172)
 - [PlaybackService.kt:55-97](file://app/src/main/java/com/netradio/app/playback/PlaybackService.kt#L55-L97)
@@ -325,7 +331,7 @@ graph LR
 There is no direct `ContextCompat.checkSelfPermission` call in the codebase today; the permission gate is expressed through the OS-level enforcement and the implicit catch in `PlayerManager.startService`. This keeps the component graph shallow and localized, but it also means the app currently lacks visibility into the actual permission outcome without adding instrumentation.
 
 **Section sources**
-- [AndroidManifest.xml:1-29](file://app/src/main/AndroidManifest.xml#L1-L29)
+- [AndroidManifest.xml:1-30](file://app/src/main/AndroidManifest.xml#L1-L30)
 - [NetRadioApp.kt:118-140](file://app/src/main/java/com/netradio/app/ui/NetRadioApp.kt#L118-L140)
 - [PlayerManager.kt:150-172](file://app/src/main/java/com/netradio/app/player/PlayerManager.kt#L150-L172)
 
@@ -360,7 +366,7 @@ Distinguish these by enabling log output around the exception in `PlayerManager.
 
 ### Symptom: App crashes when launching the foreground service
 
-A `SecurityException` from `startForegroundService` without the permission is caught and swallowed by the empty catch in `PlayerManager.startService`, so the app does not crash. If you observe a crash elsewhere, confirm that the `uses-permission` and `application/usesCleartextTraffic` entries are intact in [AndroidManifest.xml:1-29](file://app/src/main/AndroidManifest.xml#L1-L29).
+A `SecurityException` from `startForegroundService` without the permission is caught and swallowed by the empty catch in `PlayerManager.startService`, so the app does not crash. If you observe a crash elsewhere, confirm that the `uses-permission` and `application/usesCleartextTraffic` entries are intact in [AndroidManifest.xml:1-30](file://app/src/main/AndroidManifest.xml#L1-L30).
 
 ### Testing behavior across API levels below 33
 
@@ -371,15 +377,15 @@ On API levels below 33, `POST_NOTIFICATIONS` is not enforced, so `net.os.Build.V
 
 Reference: test permission setup at [NetRadioUiTest.kt:20-36](file://app/src/androidTest/java/com/netradio/app/NetRadioUiTest.kt#L20-L36).
 
-### Verifying the foreground service type
+### Verifying the Android 14+ foreground service prerequisites
 
-Ensure the manifest still declares `android:foregroundServiceType="mediaPlayback"` on `PlaybackService`. Without it, Android 14+ rejects the `startForegroundService` call regardless of the notification permission. This entry lives in [AndroidManifest.xml:26-28](file://app/src/main/AndroidManifest.xml#L26-L28).
+Ensure the manifest still declares both `android:uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"` and `android:permission android:name="android.permission.FOREGROUND_SERVICE"` alongside the service attribute `android:foregroundServiceType="mediaPlayback"`. Without the `FOREGROUND_SERVICE_MEDIA_PLAYBACK` permission declaration, Android 14+ rejects the `startForegroundService` call regardless of whether `POST_NOTIFICATIONS` is granted. These entries live in [AndroidManifest.xml:6-7](file://app/src/main/AndroidManifest.xml#L6-L7) and [AndroidManifest.xml:28-30](file://app/src/main/AndroidManifest.xml#L28-L30).
 
 **Section sources**
 - [NetRadioApp.kt:118-140](file://app/src/main/java/com/netradio/app/ui/NetRadioApp.kt#L118-L140)
 - [PlayerManager.kt:60-105](file://app/src/main/java/com/netradio/app/player/PlayerManager.kt#L60-L105)
 - [PlayerManager.kt:150-172](file://app/src/main/java/com/netradio/app/player/PlayerManager.kt#L150-L172)
-- [AndroidManifest.xml:1-29](file://app/src/main/AndroidManifest.xml#L1-L29)
+- [AndroidManifest.xml:1-30](file://app/src/main/AndroidManifest.xml#L1-L30)
 - [NetRadioUiTest.kt:20-36](file://app/src/androidTest/java/com/netradio/app/NetRadioUiTest.kt#L20-L36)
 
 ## Conclusion
@@ -390,5 +396,7 @@ The NetRadio app's notification permission handling is intentionally small and c
 - `PlayerManager.startService` calls `startForegroundService`, whose success depends on that permission being granted.
 
 Currently, the permission result is ignored and the service exception is swallowed, which means the app degrades rather than crashes. On API levels below 33 the prompt is skipped entirely and foreground notification behavior remains unaffected.
+
+On Android 14 (API 34+), the app additionally relies on two manifest entries — `uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"` and `android:foregroundServiceType="mediaPlayback"` — as prerequisites for background playback notifications. Removing either breaks `startForegroundService` at runtime even when `POST_NOTIFICATIONS` is granted.
 
 To complete the flow, the recommended enhancements are to branch on `ContextCompat.checkSelfPermission`, surface a user-friendly explanation linking to Settings when the permission is permanently denied, and route the playback retry inside the `ActivityResultLauncher` callback so that playback resumes automatically once the user grants the permission. These changes fit naturally into the existing `NetRadioApp` Composable and the `PlayerManager.startService` call site, without requiring changes to `PlaybackService`, whose job remains limited to creating the `NotificationChannel`, wiring `PlayerNotificationManager`, and maintaining the foreground lifecycle.
