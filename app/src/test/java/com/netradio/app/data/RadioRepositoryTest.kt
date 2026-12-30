@@ -96,6 +96,14 @@ class RadioRepositoryTest {
     }
 
     @Test
+    fun `a station listed once per stream appears once, keeping the first entry`() = runTest {
+        val service = FakeService { listOf(Station(id = "a", name = "Jazz FM", url = "u"), Station(id = "b", name = " jazz fm ", url = "u"), Station(id = "c", name = "Other", url = "u")) }
+        val result = repository(service).searchByName("jazz")
+        assertEquals(listOf("Jazz FM", "Other"), result.map { it.name })
+        assertEquals(listOf("a", "c"), result.map { it.id })
+    }
+
+    @Test
     fun `blank search does not touch the network`() = runTest {
         val service = FakeService { listOf(station("X")) }
         assertTrue(repository(service).searchByName("   ").isEmpty())

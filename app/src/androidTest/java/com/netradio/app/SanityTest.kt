@@ -10,6 +10,6 @@ import org.junit.runner.RunWith
 class SanityTest {
     @Test
     fun instrumentationRunsInTheTargetApp() {
-        assertEquals("com.netradio.app", InstrumentationRegistry.getInstrumentation().targetContext.packageName)
+        assertEquals(BuildConfig.APPLICATION_ID, InstrumentationRegistry.getInstrumentation().targetContext.packageName)
     }
 }

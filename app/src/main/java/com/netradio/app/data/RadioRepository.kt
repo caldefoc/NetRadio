@@ -37,17 +37,22 @@ class RadioRepository(
         return if (s.length > maxLength) s.take(maxLength) else s
     }
 
+    // The directory lists one station once per stream; keep the first entry, which is the most relevant.
+    private fun List<Station>.clean(sort: Boolean = true): List<Station> =
+        map { it.copy(name = it.name.sanitize(75), tags = it.tags.sanitize(100)) }
+            .distinctBy { it.name?.trim()?.lowercase() }
+            .let { if (sort) it.sortedBy { s -> s.name } else it }
+
     suspend fun searchByName(query: String, limit: Int = 30): List<Station> {
         if (query.isBlank()) return emptyList()
         return withFallback { it.searchStations(name = query, limit = limit) }
-            .map { it.copy(name = it.name.sanitize(75), tags = it.tags.sanitize(100)) }
-            .sortedBy { it.name }
+            .clean()
     }
 
     // Returned in vote order; re-sorting alphabetically would hide the ranking.
     suspend fun topStations(limit: Int = 30): List<Station> {
         return withFallback { it.topStations(limit) }
-            .map { it.copy(name = it.name.sanitize(75), tags = it.tags.sanitize(100)) }
+            .clean(sort = false)
     }
 
     suspend fun tags(limit: Int = 100): List<Tag> {
@@ -63,14 +68,12 @@ class RadioRepository(
             } catch (e: Exception) {
                 svc.stationsByTagPath(tag = tag, limit = limit, offset = offset)
             }
-        }.map { it.copy(name = it.name.sanitize(75), tags = it.tags.sanitize(100)) }
-         .sortedBy { it.name }
+        }.clean()
     }
 
     suspend fun stationsByCountry(countryCode: String, limit: Int = 100): List<Station> {
         return withFallback { it.stationsByCountryCode(countryCode, limit) }
-            .map { it.copy(name = it.name.sanitize(75), tags = it.tags.sanitize(100)) }
-            .sortedBy { it.name }
+            .clean()
     }
 
     suspend fun stationsByCountryName(country: String, limit: Int = 100): List<Station> {
@@ -123,8 +126,7 @@ class RadioRepository(
 
         // 3. Fallback to fuzzy search if no country found or no code
         return withFallback { it.stationsByCountryFuzzy(country, limit) }
-            .map { it.copy(name = it.name.sanitize(75), tags = it.tags.sanitize(100)) }
-            .sortedBy { it.name }
+            .clean()
     }
 
     suspend fun stationsByUuids(uuids: List<String>): List<Station> {
