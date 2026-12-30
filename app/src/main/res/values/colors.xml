@@ -1,7 +1,9 @@
 <resources>
-    <color name="md_theme_primary">#6750A4</color>
+    <color name="md_theme_primary">#256D52</color>
     <color name="md_theme_onPrimary">#FFFFFF</color>
-    <color name="md_theme_background">#FFFFFF</color>
-    <color name="md_theme_onBackground">#1D1B20</color>
+    <color name="md_theme_background">#F5F8F6</color>
+    <color name="md_theme_onBackground">#191C1A</color>
+    <!-- Mid-tone of the launcher icon's charcoal square, so the splash blends with the logo -->
+    <color name="splash_background">#1E1E1E</color>
     <color name="ic_launcher_background">#FFFFFF</color>
 </resources>

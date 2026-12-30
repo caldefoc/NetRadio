@@ -195,6 +195,9 @@ fun TagStationsScreen(tag: String, onPlay: (Station) -> Unit, onOpenDetail: (Sta
     
     LaunchedEffect(tag) { vm.load(tag) }
     
+    val displayTag = remember(tag) {
+        try { java.net.URLDecoder.decode(tag, "UTF-8") } catch (e: Exception) { tag }
+    }
     val filtered = if (searchQuery.isBlank()) state.value.results else state.value.results.filter { it.name?.contains(searchQuery, ignoreCase = true) == true }
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -202,7 +205,7 @@ fun TagStationsScreen(tag: String, onPlay: (Station) -> Unit, onOpenDetail: (Sta
             value = searchQuery,
             onValueChange = { searchQuery = it },
             modifier = Modifier.fillMaxWidth().padding(8.dp),
-            placeholder = { Text("Search in $tag") },
+            placeholder = { Text("Search in $displayTag") },
             leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
             singleLine = true
         )

@@ -9,15 +9,27 @@ import android.content.Intent
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import androidx.media3.ui.PlayerNotificationManager
+import androidx.media3.ui.PlayerNotificationManager.MediaDescriptionAdapter
 import androidx.media3.common.Player
 import android.app.PendingIntent
-import android.os.Build
-import androidx.media3.ui.PlayerNotificationManager.MediaDescriptionAdapter
 import com.netradio.app.R
 import com.netradio.app.player.PlayerManager
 
 class PlaybackService : Service() {
     private var notificationManager: PlayerNotificationManager? = null
+    private var player: Player? = null
+
+    // Ends the foreground service once playback has stopped or failed, so the
+    // notification and service do not outlive the stream.
+    private val idleListener = object : Player.Listener {
+        override fun onPlaybackStateChanged(playbackState: Int) {
+            if (playbackState == Player.STATE_IDLE) {
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                stopSelf()
+            }
+        }
+    }
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     private fun buildNotification(channelId: String): Notification {
@@ -46,6 +58,9 @@ class PlaybackService : Service() {
             override fun getCurrentContentText(player: Player): CharSequence? = player.mediaMetadata.artist?.toString()
             override fun getCurrentLargeIcon(player: Player, callback: PlayerNotificationManager.BitmapCallback) = null
         }
+        val exoPlayer = PlayerManager.getOrCreatePlayer(this)
+        player = exoPlayer
+        exoPlayer.addListener(idleListener)
         notificationManager = PlayerNotificationManager.Builder(
             this,
             1001,
@@ -54,7 +69,7 @@ class PlaybackService : Service() {
             .setSmallIconResourceId(android.R.drawable.ic_media_play)
             .setMediaDescriptionAdapter(descriptionAdapter)
             .build().apply {
-                setPlayer(PlayerManager.getOrCreatePlayer(this@PlaybackService))
+                setPlayer(exoPlayer)
                 setUseStopAction(true)
                 setUseNextAction(true)
                 setUsePreviousAction(true)
@@ -63,11 +78,19 @@ class PlaybackService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        // A sticky restart after the process was killed has nothing left to play.
+        if (intent == null && player?.mediaItemCount == 0) {
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
+            return START_NOT_STICKY
+        }
         startForeground(1001, buildNotification("netradio_playback"))
         return START_STICKY
     }
 
     override fun onDestroy() {
+        player?.removeListener(idleListener)
+        player = null
         notificationManager?.setPlayer(null)
         super.onDestroy()
     }

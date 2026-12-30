@@ -13,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
 import com.netradio.app.store.SettingsStore
+import com.netradio.app.store.UserDataBackup
 import kotlinx.coroutines.launch
 import java.text.DateFormat
 import java.util.Date
@@ -28,7 +29,6 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Divider
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.foundation.clickable
@@ -41,6 +41,41 @@ fun SettingsScreen(onOpenList: (String) -> Unit = {}) {
     val scope = rememberCoroutineScope()
     
     var showAddList by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    var backupMessage by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
+
+    val exportLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            backupMessage = runCatching {
+                val content = UserDataBackup.export(ctx)
+                ctx.contentResolver.openOutputStream(uri)?.use { it.write(content.toByteArray()) }
+                    ?: error("Could not open file")
+                "Backup exported"
+            }.getOrElse { "Export failed: ${it.message}" }
+        }
+    }
+    val importLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            backupMessage = runCatching {
+                val content = ctx.contentResolver.openInputStream(uri)?.use { it.readBytes().decodeToString() }
+                    ?: error("Could not read file")
+                val r = UserDataBackup.import(ctx, content)
+                val parts = mutableListOf(
+                    "${r.favourites} ${plural(r.favourites, "favourite")}",
+                    "${r.recents} ${plural(r.recents, "recent")}"
+                )
+                if (r.lists > 0 || r.stationsInLists > 0) {
+                    parts += "${r.lists} ${plural(r.lists, "list")} (${r.stationsInLists} ${plural(r.stationsInLists, "station")})"
+                }
+                "Imported ${parts.joinToString()}"
+            }.getOrElse { "Import failed: not a valid NetRadio backup" }
+        }
+    }
     var newListName by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
 
     if (showAddList) {
@@ -86,9 +121,10 @@ fun SettingsScreen(onOpenList: (String) -> Unit = {}) {
     Column(modifier = Modifier.padding(16.dp)) {
         Text("NetRadio", style = androidx.compose.material3.MaterialTheme.typography.headlineMedium)
         Text("Version: $versionName • Updated: $updatedStr", style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
+        Text("CaldeFoc © 2026", style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
         
         androidx.compose.foundation.layout.Spacer(modifier = Modifier.padding(8.dp))
-        Divider()
+        androidx.compose.material3.HorizontalDivider()
         androidx.compose.foundation.layout.Spacer(modifier = Modifier.padding(8.dp))
         
         Text("Appearance", style = androidx.compose.material3.MaterialTheme.typography.titleMedium)
@@ -103,7 +139,28 @@ fun SettingsScreen(onOpenList: (String) -> Unit = {}) {
         }
         
         androidx.compose.material3.HorizontalDivider(modifier = Modifier.padding(vertical = 16.dp))
-        
+
+        Text("Backup", style = androidx.compose.material3.MaterialTheme.typography.titleMedium)
+        Text(
+            "Favourites, recents and custom lists are saved as a JSON file you can keep or move to another device. Importing merges into what is already here.",
+            style = androidx.compose.material3.MaterialTheme.typography.bodySmall
+        )
+        androidx.compose.foundation.layout.Row(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+            Button(onClick = { exportLauncher.launch("netradio-backup.json") }, modifier = Modifier.weight(1f)) {
+                Text("Export")
+            }
+            androidx.compose.foundation.layout.Spacer(modifier = Modifier.padding(4.dp))
+            Button(onClick = { importLauncher.launch(arrayOf("application/json", "text/plain", "text/*", "application/octet-stream")) }, modifier = Modifier.weight(1f)) {
+                Text("Import")
+            }
+        }
+        backupMessage?.let {
+            Text(it, style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+                color = androidx.compose.material3.MaterialTheme.colorScheme.primary)
+        }
+
+        androidx.compose.material3.HorizontalDivider(modifier = Modifier.padding(vertical = 16.dp))
+
         Text("Custom Lists", style = androidx.compose.material3.MaterialTheme.typography.titleMedium)
         Button(onClick = { showAddList = true }, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
             Text("Create New List")
@@ -125,3 +182,5 @@ fun SettingsScreen(onOpenList: (String) -> Unit = {}) {
         }
     }
 }
+
+private fun plural(count: Int, noun: String): String = if (count == 1) noun else noun + "s"

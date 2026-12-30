@@ -2,8 +2,6 @@ package com.netradio.app.ui.screens
 
 import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -53,6 +51,7 @@ import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.TextField
 import com.netradio.app.data.Station
+import com.netradio.app.data.favouriteKey
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -138,10 +137,8 @@ fun NowPlayingScreen(onOpenDetail: (Station) -> Unit = {}) {
             .fillMaxSize()
             .padding(16.dp)
             .border(
-                width = 4.dp,
-                brush = Brush.linearGradient(
-                    colors = listOf(Color(0xFFB0BEC5), Color(0xFFECEFF1), Color(0xFFB0BEC5))
-                ),
+                width = 1.dp,
+                color = MaterialTheme.colorScheme.outlineVariant,
                 shape = RoundedCornerShape(16.dp)
             )
             .padding(16.dp),
@@ -181,7 +178,7 @@ fun NowPlayingScreen(onOpenDetail: (Station) -> Unit = {}) {
                     contentDescription = null
                 )
             }
-            val favId = station.value?.id ?: station.value?.name ?: station.value?.urlResolved ?: station.value?.url
+            val favId = station.value?.favouriteKey()
             val isFav = favId != null && favs.contains(favId)
             IconButton(onClick = {
                 station.value?.let { s ->

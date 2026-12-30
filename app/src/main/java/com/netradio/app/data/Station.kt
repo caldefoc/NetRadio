@@ -17,3 +17,6 @@ data class Station(
     @SerialName("geo_lat") val geoLat: Double? = null,
     @SerialName("geo_long") val geoLong: Double? = null
 )
+
+// Stable identity used for favourites and recents; custom URL stations use their URL as id.
+fun Station.favouriteKey(): String? = id ?: name ?: urlResolved ?: url

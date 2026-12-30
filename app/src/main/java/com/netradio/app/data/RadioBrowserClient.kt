@@ -1,12 +1,13 @@
 package com.netradio.app.data
 
 import com.jakewharton.retrofit2.converter.kotlinx.serialization.asConverterFactory
+import com.netradio.app.BuildConfig
 import kotlinx.serialization.json.Json
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.logging.HttpLoggingInterceptor
 import retrofit2.Retrofit
-import kotlin.random.Random
+import java.util.concurrent.ConcurrentHashMap
 
 object RadioBrowserClient {
     private val servers = listOf(
@@ -21,33 +22,37 @@ object RadioBrowserClient {
     }
 
     private val client: OkHttpClient by lazy {
-        val logging = HttpLoggingInterceptor().apply {
-            level = HttpLoggingInterceptor.Level.BASIC
+        val builder = OkHttpClient.Builder()
+            // radio-browser.info asks clients to identify themselves
+            .addInterceptor { chain ->
+                chain.proceed(
+                    chain.request().newBuilder()
+                        .header("User-Agent", "NetRadio/1.0 (Android)")
+                        .build()
+                )
+            }
+        if (BuildConfig.DEBUG) {
+            builder.addInterceptor(HttpLoggingInterceptor().apply {
+                level = HttpLoggingInterceptor.Level.BASIC
+            })
         }
-        OkHttpClient.Builder()
-            .addInterceptor(logging)
-            .build()
+        builder.build()
     }
 
-    val service: RadioBrowserService by lazy {
-        val contentType = "application/json".toMediaType()
-        Retrofit.Builder()
-            .baseUrl(servers[Random.nextInt(servers.size)])
-            .addConverterFactory(json.asConverterFactory(contentType))
-            .client(client)
-            .build()
-            .create(RadioBrowserService::class.java)
-    }
+    private val services = ConcurrentHashMap<String, RadioBrowserService>()
 
-    fun serviceFor(baseUrl: String): RadioBrowserService {
-        val contentType = "application/json".toMediaType()
-        return Retrofit.Builder()
-            .baseUrl(baseUrl)
-            .addConverterFactory(json.asConverterFactory(contentType))
-            .client(client)
-            .build()
-            .create(RadioBrowserService::class.java)
-    }
+    val service: RadioBrowserService by lazy { serviceFor(servers.first()) }
+
+    fun serviceFor(baseUrl: String): RadioBrowserService =
+        services.getOrPut(baseUrl) {
+            val contentType = "application/json".toMediaType()
+            Retrofit.Builder()
+                .baseUrl(baseUrl)
+                .addConverterFactory(json.asConverterFactory(contentType))
+                .client(client)
+                .build()
+                .create(RadioBrowserService::class.java)
+        }
 
     fun serverList(): List<String> = servers
 }

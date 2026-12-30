@@ -54,6 +54,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.collectAsState
@@ -77,6 +78,10 @@ import android.Manifest
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.res.colorResource
 
 enum class RootDestination(val route: String, val labelRes: Int) {
     NowPlaying("now_playing", R.string.nav_now_playing),
@@ -105,11 +110,13 @@ fun NetRadioApp() {
     val navController = rememberNavController()
     val ctx = LocalContext.current
     val view = LocalView.current
+    val statusBarColor = MaterialTheme.colorScheme.primaryContainer
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     if (!view.isInEditMode) {
         SideEffect {
             val window = (view.context as Activity).window
-            window.statusBarColor = Color.Black.toArgb()
-            WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = false
+            window.statusBarColor = statusBarColor.toArgb()
+            WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = !isDark
         }
     }
     // Request notification permission for Android 13+
@@ -139,6 +146,7 @@ fun NetRadioApp() {
             }?.labelRes ?: R.string.nav_now_playing
             
             val titleText = when (currentDestination?.route) {
+                RootDestination.NowPlaying.route -> stringResource(R.string.title_now_playing)
                 "popular" -> "Popular"
                 "country" -> "Country"
                 "genres" -> "Genres"
@@ -164,7 +172,7 @@ fun NetRadioApp() {
                         Image(
                             painter = painterResource(id = R.mipmap.ic_launcher),
                             contentDescription = null,
-                            modifier = Modifier.size(32.dp)
+                            modifier = Modifier.size(32.dp).clip(CircleShape)
                         )
                         Spacer(modifier = Modifier.width(12.dp))
                         Text(text = titleText)
@@ -190,10 +198,8 @@ fun NetRadioApp() {
                             .fillMaxWidth()
                             .padding(8.dp)
                             .border(
-                                width = 2.dp,
-                                brush = Brush.linearGradient(
-                                    colors = listOf(Color(0xFFB0BEC5), Color(0xFFECEFF1), Color(0xFFB0BEC5))
-                                ),
+                                width = 1.dp,
+                                color = MaterialTheme.colorScheme.outlineVariant,
                                 shape = RoundedCornerShape(12.dp)
                             ),
                         shape = RoundedCornerShape(12.dp)
@@ -258,7 +264,17 @@ fun NetRadioApp() {
                             }
                         },
                         icon = { Icon(icon, contentDescription = null) },
-                        label = { Text(text = stringResource(id = dest.labelRes)) }
+                        // Six destinations leave ~50dp per label after item padding; let the
+                        // label overflow centred instead of wrapping or clipping mid-word.
+                        label = {
+                            Text(
+                                text = stringResource(id = dest.labelRes),
+                                style = MaterialTheme.typography.labelSmall,
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.wrapContentWidth(unbounded = true, align = androidx.compose.ui.Alignment.CenterHorizontally)
+                            )
+                        }
                     )
                 }
                 }
@@ -290,8 +306,7 @@ fun NetRadioApp() {
             }
             composable(RootDestination.Search.route) {
                 SearchScreen(
-                    onPlay = { station: Station ->
-                        PlayerManager.play(ctx, station)
+                    onPlay = { _ ->
                         navController.navigate(RootDestination.NowPlaying.route)
                     },
                     onOpenDetail = { station ->
@@ -309,8 +324,7 @@ fun NetRadioApp() {
                 val listId = backStackEntry.arguments?.getString("listId") ?: ""
                 ListDetailScreen(
                     listId = listId,
-                    onPlay = { station ->
-                        PlayerManager.play(ctx, station)
+                    onPlay = { _ ->
                         navController.navigate(RootDestination.NowPlaying.route)
                     },
                     onOpenDetail = { station ->
@@ -321,8 +335,7 @@ fun NetRadioApp() {
             }
             composable(RootDestination.Favourites.route) {
                 FavouritesScreen(
-                    onPlay = { station ->
-                        PlayerManager.play(ctx, station)
+                    onPlay = { _ ->
                         navController.navigate(RootDestination.NowPlaying.route)
                     },
                     onOpenDetail = { station ->
@@ -333,8 +346,7 @@ fun NetRadioApp() {
             }
             composable(RootDestination.Recents.route) {
                 RecentsScreen(
-                    onPlay = { station ->
-                        PlayerManager.play(ctx, station)
+                    onPlay = { _ ->
                         navController.navigate(RootDestination.NowPlaying.route)
                     },
                     onOpenDetail = { station ->
@@ -345,8 +357,7 @@ fun NetRadioApp() {
             }
             composable("popular") {
                 PopularStationsScreen(
-                    onPlay = { station ->
-                        PlayerManager.play(ctx, station)
+                    onPlay = { _ ->
                         navController.navigate(RootDestination.NowPlaying.route)
                     },
                     onOpenDetail = { station ->
@@ -357,8 +368,7 @@ fun NetRadioApp() {
             }
             composable("country") {
                 com.netradio.app.ui.screens.CountryStationsScreen(
-                    onPlay = { station ->
-                        PlayerManager.play(ctx, station)
+                    onPlay = { _ ->
                         navController.navigate(RootDestination.NowPlaying.route)
                     },
                     onOpenDetail = { station ->
@@ -380,7 +390,6 @@ fun NetRadioApp() {
                 TagStationsScreen(
                     tag = tag,
                     onPlay = { _ ->
-                        // PlayerManager.play(ctx, station) // Removed to prevent double play / crash
                         navController.navigate(RootDestination.NowPlaying.route)
                     },
                     onOpenDetail = { station ->
@@ -391,8 +400,7 @@ fun NetRadioApp() {
             }
             composable("favourites") {
                 FavouritesScreen(
-                    onPlay = { station ->
-                        PlayerManager.play(ctx, station)
+                    onPlay = { _ ->
                         navController.navigate(RootDestination.NowPlaying.route)
                     },
                     onOpenDetail = { station ->
@@ -403,8 +411,7 @@ fun NetRadioApp() {
             }
             composable("recents") {
                 RecentsScreen(
-                    onPlay = { station ->
-                        PlayerManager.play(ctx, station)
+                    onPlay = { _ ->
                         navController.navigate(RootDestination.NowPlaying.route)
                     },
                     onOpenDetail = { station ->

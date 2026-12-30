@@ -22,6 +22,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.netradio.app.data.Station
+import com.netradio.app.data.favouriteKey
 import com.netradio.app.store.SettingsStore
 import com.netradio.app.store.StationStore
 import kotlinx.coroutines.launch
@@ -56,7 +57,7 @@ fun StationDetailScreen(onPlay: (Station) -> Unit = {}) {
         if (!s.urlResolved.isNullOrBlank()) Text(text = "Stream URL: ${s.urlResolved}", style = MaterialTheme.typography.bodySmall)
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Button(onClick = { onPlay(s) }) { Text("Play") }
-            val isFav = s.id != null && favs.contains(s.id)
+            val isFav = s.favouriteKey()?.let { favs.contains(it) } == true
             Button(onClick = { scope.launch { SettingsStore.toggleFavourite(ctx, s) } }) {
                 Text(if (isFav) "Unfavourite" else "Favourite")
             }

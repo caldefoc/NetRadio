@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.netradio.app.data.Station
+import com.netradio.app.data.favouriteKey
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.Serializable
@@ -17,7 +18,8 @@ private val Context.dataStore by preferencesDataStore("settings")
 
 object SettingsStore {
     private val DARK = booleanPreferencesKey("dark")
-    private val FAV_SET = stringSetPreferencesKey("fav_set")
+    private val FAV_SET = stringSetPreferencesKey("fav_set") // legacy: ids only, migrated on first write
+    private val FAV_JSON = stringPreferencesKey("fav_json")
     private val RECENT_JSON = stringPreferencesKey("recent_json")
 
     fun isDark(context: Context): Flow<Boolean> =
@@ -27,15 +29,27 @@ object SettingsStore {
         context.dataStore.edit { it[DARK] = value }
     }
 
+    private fun decodeFavourites(prefs: androidx.datastore.preferences.core.Preferences): List<Station> {
+        prefs[FAV_JSON]?.let { json ->
+            return runCatching { Json.decodeFromString<List<Station>>(json) }.getOrElse { emptyList() }
+        }
+        return prefs[FAV_SET]?.map { Station(id = it, name = it) } ?: emptyList()
+    }
+
+    fun favouriteStations(context: Context): Flow<List<Station>> =
+        context.dataStore.data.map { prefs -> decodeFavourites(prefs) }
+
     fun favourites(context: Context): Flow<Set<String>> =
-        context.dataStore.data.map { it[FAV_SET] ?: emptySet() }
+        favouriteStations(context).map { list -> list.mapNotNull { it.favouriteKey() }.toSet() }
 
     suspend fun toggleFavourite(context: Context, station: Station) {
-        val id = station.id ?: station.name ?: station.urlResolved ?: station.url ?: return
+        val key = station.favouriteKey() ?: return
         context.dataStore.edit { prefs ->
-            val set = prefs[FAV_SET]?.toMutableSet() ?: mutableSetOf()
-            if (set.contains(id)) set.remove(id) else set.add(id)
-            prefs[FAV_SET] = set
+            val current = decodeFavourites(prefs).toMutableList()
+            val index = current.indexOfFirst { it.favouriteKey() == key }
+            if (index >= 0) current.removeAt(index) else current.add(station)
+            prefs[FAV_JSON] = Json.encodeToString(current)
+            prefs.remove(FAV_SET)
         }
     }
 
@@ -53,12 +67,12 @@ object SettingsStore {
             runCatching { Json.decodeFromString<List<CustomList>>(json) }.getOrElse { emptyList() }
         }
 
-    suspend fun addCustomList(context: Context, name: String) {
+    suspend fun addCustomList(context: Context, name: String, stations: List<Station> = emptyList()) {
         val id = java.util.UUID.randomUUID().toString()
         context.dataStore.edit { prefs ->
             val json = prefs[CUSTOM_LISTS_JSON] ?: "[]"
             val list = runCatching { Json.decodeFromString<List<CustomList>>(json) }.getOrElse { emptyList() }
-            val newList = list + CustomList(id, name)
+            val newList = list + CustomList(id, name, stations)
             prefs[CUSTOM_LISTS_JSON] = Json.encodeToString(newList)
         }
     }
@@ -78,7 +92,7 @@ object SettingsStore {
             val list = runCatching { Json.decodeFromString<List<CustomList>>(json) }.getOrElse { emptyList() }
             val newList = list.map { cl ->
                 if (cl.id == listId) {
-                    val exists = cl.stations.any { it.id == station.id || (it.url == station.url && it.name == station.name) }
+                    val exists = cl.stations.any { it.sameAs(station) }
                     if (!exists) cl.copy(stations = cl.stations + station) else cl
                 } else cl
             }
@@ -92,12 +106,17 @@ object SettingsStore {
             val list = runCatching { Json.decodeFromString<List<CustomList>>(json) }.getOrElse { emptyList() }
             val newList = list.map { cl ->
                 if (cl.id == listId) {
-                    cl.copy(stations = cl.stations.filterNot { it.id == station.id || (it.url == station.url && it.name == station.name) })
+                    cl.copy(stations = cl.stations.filterNot { it.sameAs(station) })
                 } else cl
             }
             prefs[CUSTOM_LISTS_JSON] = Json.encodeToString(newList)
         }
     }
+
+    // Ids are compared only when both are non-null, so two id-less stations never match on null == null.
+    private fun Station.sameAs(other: Station): Boolean =
+        (id != null && id == other.id) ||
+            (url != null && url == other.url && name == other.name)
 
     fun recent(context: Context): Flow<List<RecentEntry>> =
         context.dataStore.data.map { prefs ->
@@ -105,8 +124,14 @@ object SettingsStore {
             runCatching { Json.decodeFromString<List<RecentEntry>>(json) }.getOrElse { emptyList() }
         }
 
+    suspend fun setRecents(context: Context, entries: List<RecentEntry>) {
+        context.dataStore.edit { prefs ->
+            prefs[RECENT_JSON] = Json.encodeToString(entries.take(20))
+        }
+    }
+
     suspend fun addRecent(context: Context, station: Station) {
-        val id = station.id ?: station.name ?: station.urlResolved ?: station.url ?: return
+        val id = station.favouriteKey() ?: return
         context.dataStore.edit { prefs ->
             val json = prefs[RECENT_JSON] ?: "[]"
             val list = runCatching { Json.decodeFromString<List<RecentEntry>>(json) }.getOrElse { emptyList() }

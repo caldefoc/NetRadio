@@ -56,7 +56,7 @@ fun RecentsScreen(onPlay: (Station) -> Unit = {}, onOpenDetail: (Station) -> Uni
             singleLine = true
         )
         LazyColumn(modifier = Modifier.weight(1f)) {
-            itemsIndexed(filteredStations, key = { _, item -> item.id ?: "" }) { index, station ->
+            itemsIndexed(filteredStations, key = { idx, _ -> idx }) { index, station ->
                 val favId = station.id ?: station.name ?: station.urlResolved ?: station.url
                 val isFav = favId != null && favs.contains(favId)
                 StationListItem(

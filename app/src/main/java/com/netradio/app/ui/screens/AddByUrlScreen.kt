@@ -34,6 +34,16 @@ fun AddByUrlScreen(onPlay: (Station) -> Unit = {}) {
         modifier = Modifier.padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        fun buildStation(): Station? {
+            val streamUrl = url.value.trim()
+            if (streamUrl.isBlank()) return null
+            return Station(
+                id = streamUrl,
+                name = name.value.trim().ifBlank { streamUrl },
+                urlResolved = streamUrl,
+                url = streamUrl
+            )
+        }
         OutlinedTextField(
             value = name.value,
             onValueChange = { name.value = it },
@@ -52,42 +62,25 @@ fun AddByUrlScreen(onPlay: (Station) -> Unit = {}) {
         ) {
             Button(
                 onClick = {
-                    if (url.value.isNotBlank()) {
-                        val s = Station(
-                            id = url.value,
-                            name = name.value.ifBlank { url.value },
-                            urlResolved = url.value,
-                            url = url.value
-                        )
-                        onPlay(s)
-                    } else {
-                        Toast.makeText(ctx, "Please enter station details", Toast.LENGTH_SHORT).show()
-                    }
+                    val s = buildStation()
+                    if (s != null) onPlay(s)
+                    else Toast.makeText(ctx, "Please enter station details", Toast.LENGTH_SHORT).show()
                 },
                 modifier = Modifier.weight(1f)
             ) { Text("Play") }
             Button(
                 onClick = {
-                    if (url.value.isNotBlank()) {
-                        val s = Station(
-                            id = url.value,
-                            name = name.value.ifBlank { url.value },
-                            urlResolved = url.value,
-                            url = url.value
-                        )
-                        scope.launch {
-                            SettingsStore.toggleFavourite(ctx, s)
-                        }
-                    } else {
-                        Toast.makeText(ctx, "Please enter station details", Toast.LENGTH_SHORT).show()
-                    }
+                    val s = buildStation()
+                    if (s != null) scope.launch { SettingsStore.toggleFavourite(ctx, s) }
+                    else Toast.makeText(ctx, "Please enter station details", Toast.LENGTH_SHORT).show()
                 },
                 modifier = Modifier.weight(1f)
             ) { Text("Fav") }
             Button(
                 onClick = {
-                    if (url.value.isNotBlank()) {
-                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url.value))
+                    val s = buildStation()
+                    if (s != null) {
+                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(s.urlResolved))
                         ctx.startActivity(intent)
                     } else {
                         Toast.makeText(ctx, "Please enter station details", Toast.LENGTH_SHORT).show()

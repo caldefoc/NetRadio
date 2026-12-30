@@ -96,7 +96,7 @@ fun SearchScreen(onPlay: (Station) -> Unit = {}, onOpenDetail: (Station) -> Unit
                      )
                  }
             } else {
-                itemsIndexed(results, key = { idx, item -> item.id ?: item.name ?: "$idx" }) { index, station ->
+                itemsIndexed(results, key = { idx, _ -> idx }) { index, station ->
                 val favId = station.id ?: station.name ?: station.urlResolved ?: station.url
                 val isFav = favId != null && favs.contains(favId)
                 StationListItem(

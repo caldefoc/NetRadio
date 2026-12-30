@@ -46,14 +46,14 @@ class FavouritesViewModel(
 ): ViewModel() {
     private val _ui = MutableStateFlow(FavouritesUiState())
     val ui: StateFlow<FavouritesUiState> = _ui.asStateFlow()
-    fun load(ids: Set<String>) {
+    fun load(stations: List<Station>) {
         viewModelScope.launch(Dispatchers.IO) {
-            val uuids = ids.filter { it.count { ch -> ch == '-' } == 4 }
-            val items = runCatching { repository.stationsByUuids(uuids) }.getOrElse { emptyList() }
-            val others = ids.filterNot { it in uuids }.map { id ->
-                Station(id = id, name = id)
-            }
-            _ui.value = FavouritesUiState(results = items + others)
+            val uuids = stations.mapNotNull { it.id }.filter { it.count { ch -> ch == '-' } == 4 }
+            val fresh = if (uuids.isEmpty()) emptyList()
+                else runCatching { repository.stationsByUuids(uuids) }.getOrElse { emptyList() }
+            // Stored stations already carry a stream URL; the API only refreshes metadata where it can.
+            val results = stations.map { s -> fresh.firstOrNull { it.id == s.id } ?: s }
+            _ui.value = FavouritesUiState(results = results)
         }
     }
 }
@@ -62,12 +62,13 @@ class FavouritesViewModel(
 fun FavouritesScreen(onPlay: (Station) -> Unit = {}, onOpenDetail: (Station) -> Unit = {}) {
     val ctx = LocalContext.current
     val favs by SettingsStore.favourites(ctx).collectAsState(initial = emptySet())
+    val favStations by SettingsStore.favouriteStations(ctx).collectAsState(initial = emptyList())
     val scope = rememberCoroutineScope()
     val vm: FavouritesViewModel = viewModel()
     val state = vm.ui.collectAsState()
     var searchQuery by remember { mutableStateOf("") }
     
-    LaunchedEffect(favs) { vm.load(favs) }
+    LaunchedEffect(favStations) { vm.load(favStations) }
     
     val filtered = if (searchQuery.isBlank()) state.value.results else state.value.results.filter { it.name?.contains(searchQuery, ignoreCase = true) == true }
 
@@ -84,7 +85,7 @@ fun FavouritesScreen(onPlay: (Station) -> Unit = {}, onOpenDetail: (Station) -> 
             if (state.value.results.isEmpty()) {
                 item { Text("No favourites yet", modifier = Modifier.padding(16.dp)) }
             }
-            itemsIndexed(filtered, key = { idx, item -> item.id ?: item.name ?: "$idx" }) { index, station ->
+            itemsIndexed(filtered, key = { idx, _ -> idx }) { index, station ->
                 val favId = station.id ?: station.name ?: station.urlResolved ?: station.url
                 val isFav = favId != null && favs.contains(favId)
                 StationListItem(

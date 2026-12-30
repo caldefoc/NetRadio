@@ -1,6 +1,7 @@
 <resources>
     <string name="app_name">NetRadio</string>
-    <string name="nav_now_playing">Now Playing</string>
+    <string name="nav_now_playing">Playing</string>
+    <string name="title_now_playing">Now Playing</string>
     <string name="nav_stations">Stations</string>
     <string name="nav_search">Search</string>
     <string name="nav_settings">Settings</string>

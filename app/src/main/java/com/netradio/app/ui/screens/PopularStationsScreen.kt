@@ -95,7 +95,7 @@ fun PopularStationsScreen(onPlay: (Station) -> Unit = {}, onOpenDetail: (Station
             singleLine = true
         )
         LazyColumn(modifier = Modifier.weight(1f)) {
-            itemsIndexed(filtered, key = { idx, item -> item.id ?: item.name ?: "$idx" }) { index, station ->
+            itemsIndexed(filtered, key = { idx, _ -> idx }) { index, station ->
                 val favId = station.id ?: station.name ?: station.urlResolved ?: station.url
                 val isFav = favId != null && favs.contains(favId)
                 StationListItem(

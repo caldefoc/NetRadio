@@ -117,26 +117,28 @@ fun CountryStationsScreen(onPlay: (Station) -> Unit = {}, onOpenDetail: (Station
         if (hasPermission && state.value.currentSearchTerm == null && state.value.results.isEmpty()) {
             val loc = getLastKnownLocation(ctx)
             if (loc != null) {
-                if (android.os.Build.VERSION.SDK_INT >= 33) {
-                    Geocoder(ctx, Locale.getDefault()).getFromLocation(loc.latitude, loc.longitude, 1) { addresses ->
-                        if (addresses.isNotEmpty()) {
+                runCatching {
+                    if (android.os.Build.VERSION.SDK_INT >= 33) {
+                        Geocoder(ctx, Locale.getDefault()).getFromLocation(loc.latitude, loc.longitude, 1) { addresses ->
+                            if (addresses.isNotEmpty()) {
+                                val a = addresses[0]
+                                a.countryCode?.let { code ->
+                                    vm.loadByCountryCode(code, a.countryName)
+                                }
+                            }
+                        }
+                    } else {
+                        val addresses = withContext(Dispatchers.IO) {
+                            try {
+                                @Suppress("DEPRECATION")
+                                Geocoder(ctx, Locale.getDefault()).getFromLocation(loc.latitude, loc.longitude, 1)
+                            } catch (e: Exception) { null }
+                        }
+                        if (!addresses.isNullOrEmpty()) {
                             val a = addresses[0]
                             a.countryCode?.let { code ->
                                 vm.loadByCountryCode(code, a.countryName)
                             }
-                        }
-                    }
-                } else {
-                    val addresses = withContext(Dispatchers.IO) {
-                        try {
-                            @Suppress("DEPRECATION")
-                            Geocoder(ctx, Locale.getDefault()).getFromLocation(loc.latitude, loc.longitude, 1)
-                        } catch (e: Exception) { null }
-                    }
-                    if (!addresses.isNullOrEmpty()) {
-                        val a = addresses[0]
-                        a.countryCode?.let { code ->
-                            vm.loadByCountryCode(code, a.countryName)
                         }
                     }
                 }
@@ -211,7 +213,7 @@ fun CountryStationsScreen(onPlay: (Station) -> Unit = {}, onOpenDetail: (Station
         }
 
         LazyColumn(modifier = Modifier.weight(1f)) {
-            itemsIndexed(filtered, key = { idx, item -> item.id ?: item.name ?: "$idx" }) { index, station ->
+            itemsIndexed(filtered, key = { idx, _ -> idx }) { index, station ->
                 val favId = station.id ?: station.name ?: station.urlResolved ?: station.url
                 val isFav = favId != null && favs.contains(favId)
                 StationListItem(
@@ -239,7 +241,7 @@ private fun getLastKnownLocation(context: Context): Location? {
         try {
             val l = lm.getLastKnownLocation(p) ?: continue
             if (best == null || l.accuracy < best.accuracy) best = l
-        } catch (_: SecurityException) {
+        } catch (_: Exception) {
         }
     }
     return best

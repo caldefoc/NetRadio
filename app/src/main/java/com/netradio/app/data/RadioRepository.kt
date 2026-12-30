@@ -1,10 +1,14 @@
 package com.netradio.app.data
 
-import java.net.UnknownHostException
+import kotlinx.coroutines.CancellationException
+import retrofit2.HttpException
+import java.io.IOException
 
 class RadioRepository(
     private val api: RadioBrowserService = RadioBrowserClient.service
 ){
+    // Moves to the next mirror on network failures and server-side errors; client or
+    // decoding errors would fail identically on every mirror, so the loop stops there.
     private suspend fun <T> withFallback(block: suspend (RadioBrowserService) -> T): T {
         val servers = RadioBrowserClient.serverList()
         var lastError: Exception? = null
@@ -12,10 +16,13 @@ class RadioRepository(
             val svc = RadioBrowserClient.serviceFor(base)
             try {
                 return block(svc)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 lastError = e
-                val isNetwork = e is UnknownHostException || (e.cause is UnknownHostException)
-                if (!isNetwork) break
+                val isNetwork = e is IOException
+                val isServerError = e is HttpException && e.code() >= 500
+                if (!isNetwork && !isServerError) break
             }
         }
         throw lastError ?: RuntimeException("Unknown error")
@@ -37,10 +44,10 @@ class RadioRepository(
             .sortedBy { it.name }
     }
 
+    // Returned in vote order; re-sorting alphabetically would hide the ranking.
     suspend fun topStations(limit: Int = 30): List<Station> {
         return withFallback { it.topStations(limit) }
             .map { it.copy(name = it.name.sanitize(75), tags = it.tags.sanitize(100)) }
-            .sortedBy { it.name }
     }
 
     suspend fun tags(limit: Int = 100): List<Tag> {
@@ -54,26 +61,6 @@ class RadioRepository(
                 .getOrThrow()
         }.map { it.copy(name = it.name.sanitize(75), tags = it.tags.sanitize(100)) }
          .sortedBy { it.name }
-    }
-
-    suspend fun nearby(lat: Double, lon: Double, limit: Int = 30): List<Station> {
-        val local = withFallback { svc ->
-            runCatching { svc.stationsByGeo(lat = lat, lon = lon, radius = 500.0, limit = 200) }
-                .getOrElse { emptyList() }
-        }
-        val pool = if (local.isNotEmpty()) local else withFallback { svc ->
-            val ie = runCatching { svc.stationsByCountryCode("IE", 200) }.getOrElse { emptyList() }
-            val gb = runCatching { svc.stationsByCountryCode("GB", 200) }.getOrElse { emptyList() }
-            (ie + gb).distinctBy { it.id ?: it.urlResolved ?: it.url ?: it.name }
-        }
-        return pool
-            .sortedBy {
-                val dlat = if (it.geoLat != null) it.geoLat - lat else 0.0
-                val dlon = if (it.geoLong != null) it.geoLong - lon else 0.0
-                if (it.geoLat != null && it.geoLong != null) dlat * dlat + dlon * dlon else Double.MAX_VALUE
-            }
-            .take(limit)
-            .map { it.copy(name = it.name.sanitize(75), tags = it.tags.sanitize(100)) }
     }
 
     suspend fun stationsByCountry(countryCode: String, limit: Int = 100): List<Station> {
