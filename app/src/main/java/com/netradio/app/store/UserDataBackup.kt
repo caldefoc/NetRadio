@@ -41,7 +41,7 @@ object UserDataBackup {
         val existingFavs = SettingsStore.favouriteStations(context).first()
         val existingKeys = existingFavs.mapNotNull { it.favouriteKey() }.toSet()
         val newFavs = data.favourites.filterNot { it.favouriteKey() in existingKeys }
-        newFavs.forEach { SettingsStore.toggleFavourite(context, it) }
+        if (newFavs.isNotEmpty()) SettingsStore.setFavourites(context, existingFavs + newFavs)
 
         val existingRecents = SettingsStore.recent(context).first()
         val recentIds = existingRecents.map { it.id }.toSet()

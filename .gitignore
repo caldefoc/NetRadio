@@ -5,4 +5,6 @@
 *.hprof
 *.iml
 local.properties
+keystore.properties
+*.keystore
 /.DS_Store

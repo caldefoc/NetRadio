@@ -5,15 +5,15 @@ import retrofit2.HttpException
 import java.io.IOException
 
 class RadioRepository(
-    private val api: RadioBrowserService = RadioBrowserClient.service
+    private val servers: List<String> = RadioBrowserClient.serverList(),
+    private val serviceFor: (String) -> RadioBrowserService = RadioBrowserClient::serviceFor
 ){
     // Moves to the next mirror on network failures and server-side errors; client or
     // decoding errors would fail identically on every mirror, so the loop stops there.
     private suspend fun <T> withFallback(block: suspend (RadioBrowserService) -> T): T {
-        val servers = RadioBrowserClient.serverList()
         var lastError: Exception? = null
         for (base in servers) {
-            val svc = RadioBrowserClient.serviceFor(base)
+            val svc = serviceFor(base)
             try {
                 return block(svc)
             } catch (e: CancellationException) {
@@ -56,9 +56,13 @@ class RadioRepository(
 
     suspend fun stationsByTag(tag: String, limit: Int = 100, offset: Int = 0): List<Station> {
         return withFallback { svc ->
-            runCatching { svc.stationsByTag(tag = tag, limit = limit, offset = offset) }
-                .recoverCatching { svc.stationsByTagPath(tag = tag, limit = limit, offset = offset) }
-                .getOrThrow()
+            try {
+                svc.stationsByTag(tag = tag, limit = limit, offset = offset)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                svc.stationsByTagPath(tag = tag, limit = limit, offset = offset)
+            }
         }.map { it.copy(name = it.name.sanitize(75), tags = it.tags.sanitize(100)) }
          .sortedBy { it.name }
     }
