@@ -72,7 +72,7 @@ NetRadio has no accounts, no analytics and no advertising SDKs. Nothing is uploa
 |---|---|
 | `INTERNET` | Fetching the station directory and playing streams. Plain-HTTP streams are allowed (`usesCleartextTraffic="true"`) because parts of the directory still serve them. `ACCESS_NETWORK_STATE` arrives from the Media3/Coil libraries. |
 | `POST_NOTIFICATIONS` | Android 13+ asks once at first launch so the playback notification can be shown. |
-| `FOREGROUND_SERVICE` | Background playback (`mediaPlayback` service type). |
+| `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MEDIA_PLAYBACK` | Background playback (`mediaPlayback` service type; Android 14+ requires the type-specific permission). |
 | `ACCESS_COARSE_LOCATION`, `ACCESS_FINE_LOCATION` | Only used by the Country screen to guess your country from your last known location via Android's `Geocoder`. You can decline and type a country instead. |
 
 What is stored on the device: favourites, recents, custom lists and the theme in a DataStore Preferences file under the app's private storage, plus the screen caches above. `allowBackup="true"`, so if you have Android device backup enabled the system may include that DataStore file in your own backup — the app itself never sends it anywhere. Export writes a plain JSON file to a location you pick.
